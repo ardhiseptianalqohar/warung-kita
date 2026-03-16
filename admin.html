@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - Dapur Rasa</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="bg-gray-900 text-white">
+
+    <div id="loginSection" class="fixed inset-0 bg-black z-50 flex items-center justify-center p-4">
+        <div class="bg-gray-800 p-8 rounded-2xl shadow-2xl w-full max-w-sm border border-gray-700">
+            <h2 class="text-2xl font-bold mb-6 text-orange-500 text-center uppercase">Akses Admin</h2>
+            <input type="email" id="email" placeholder="Email" class="w-full bg-gray-700 p-3 rounded-lg mb-4 outline-none border border-transparent focus:border-orange-500">
+            <input type="password" id="pass" placeholder="Password" class="w-full bg-gray-700 p-3 rounded-lg mb-6 outline-none border border-transparent focus:border-orange-500">
+            <button id="btnLogin" class="w-full bg-orange-600 py-3 rounded-lg font-bold hover:bg-orange-700 transition">MASUK</button>
+        </div>
+    </div>
+
+    <div id="adminPanel" class="hidden min-h-screen p-6">
+        <div class="max-w-5xl mx-auto">
+            <div class="flex justify-between items-center mb-10 border-b border-gray-800 pb-4">
+                <h1 class="text-2xl font-bold">Dashboard <span class="text-orange-600 italic text-sm">(Dapur Rasa)</span></h1>
+                <button id="btnLogout" class="text-xs bg-red-900/30 text-red-500 px-4 py-2 rounded-lg border border-red-900 hover:bg-red-900 transition">LOGOUT</button>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-10">
+                <div class="bg-gray-800 p-6 rounded-2xl border border-gray-700">
+                    <h2 class="font-bold mb-6 text-orange-400 uppercase text-xs tracking-widest">Update Data Menu</h2>
+                    <form id="addForm" class="space-y-4 text-gray-300 text-sm">
+                        <input type="text" id="pNama" placeholder="Nama Menu" class="w-full bg-gray-900 p-3 rounded-lg outline-none" required>
+                        <input type="number" id="pHarga" placeholder="Harga (Rp)" class="w-full bg-gray-900 p-3 rounded-lg outline-none" required>
+                        <input type="number" id="pStok" placeholder="Jumlah Stok" class="w-full bg-gray-900 p-3 rounded-lg outline-none" required>
+                        <textarea id="pDesc" placeholder="Keterangan..." class="w-full bg-gray-900 p-3 rounded-lg outline-none" rows="2"></textarea>
+                        <button type="submit" id="btnSave" class="w-full bg-orange-600 text-white font-bold py-3 rounded-xl hover:bg-orange-700 mt-2">SIMPAN KE FIREBASE</button>
+                    </form>
+                </div>
+
+                <div>
+                    <h2 class="font-bold mb-6 text-gray-500 uppercase text-xs tracking-widest">Database Aktif</h2>
+                    <div id="admin-list" class="space-y-3"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyASRXKlX-isuNYNjjh1G11Xqm7Qp3kKXBg",
+            authDomain: "warung-kuliner-kita.firebaseapp.com",
+            projectId: "warung-kuliner-kita",
+            storageBucket: "warung-kuliner-kita.firebasestorage.app",
+            messagingSenderId: "50827617325",
+            appId: "1:50827617325:web:f170f33975c5ab8c55c4a4",
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const prodCol = collection(db, "produk_teksonly");
+
+        // --- AUTH LOGIC ---
+        document.getElementById("btnLogin").onclick = async () => {
+            const e = document.getElementById("email").value;
+            const p = document.getElementById("pass").value;
+            try { await signInWithEmailAndPassword(auth, e, p); } catch (err) { alert("Akses Ditolak!"); }
+        };
+
+        document.getElementById("btnLogout").onclick = () => signOut(auth);
+
+        onAuthStateChanged(auth, (user) => {
+            const login = document.getElementById("loginSection");
+            const panel = document.getElementById("adminPanel");
+            if (user) { login.classList.add("hidden"); panel.classList.remove("hidden"); }
+            else { login.classList.remove("hidden"); panel.classList.add("hidden"); }
+        });
+
+        // --- DATABASE LOGIC ---
+        onSnapshot(query(prodCol, orderBy("createdAt", "desc")), (snap) => {
+            const list = document.getElementById("admin-list");
+            list.innerHTML = "";
+            snap.forEach((item) => {
+                const d = item.data();
+                list.innerHTML += `
+                    <div class="flex justify-between items-center bg-gray-800 p-4 rounded-xl border border-gray-700">
+                        <div>
+                            <p class="font-bold text-gray-200">${d.nama}</p>
+                            <p class="text-xs text-orange-500">Rp ${d.harga.toLocaleString()} | Stok: ${d.stok}</p>
+                        </div>
+                        <button onclick="window.hapusMenu('${item.id}')" class="text-red-500 hover:text-red-300 p-2 transition">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                `;
+            });
+        });
+
+        document.getElementById("addForm").onsubmit = async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("btnSave");
+            btn.disabled = true; btn.innerText = "PROSES...";
+            try {
+                await addDoc(prodCol, {
+                    nama: document.getElementById("pNama").value,
+                    harga: Number(document.getElementById("pHarga").value),
+                    stok: Number(document.getElementById("pStok").value),
+                    desc: document.getElementById("pDesc").value,
+                    createdAt: new Date()
+                });
+                e.target.reset();
+            } catch (err) { alert(err.message); }
+            btn.disabled = false; btn.innerText = "SIMPAN KE FIREBASE";
+        };
+
+        window.hapusMenu = async (id) => { if(confirm("Hapus data?")) await deleteDoc(doc(db, "produk_teksonly", id)); };
+    </script>
+</body>
+</html>
